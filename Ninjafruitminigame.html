@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fruit Slice - Premium Edition</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #2d1b2e; font-family: 'Arial Black', sans-serif; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        #scoreBoard { 
+            position: absolute; top: 20px; left: 20px; 
+            color: #ffffff; font-size: 35px; font-weight: bold; 
+            pointer-events: none; text-shadow: 3px 3px 6px #000;
+            background: rgba(255, 255, 255, 0.1); padding: 10px 20px;
+            border-radius: 15px; backdrop-filter: blur(5px);
+        }
+    </style>
+</head>
+<body>
+
+<div id="scoreBoard">Score: 0</div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('scoreBoard');
+    let score = 0, nextMilestone = 10, musicStarted = false;
+    let popups = [], milestoneMsg = { text: "", alpha: 0 };
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playBackgroundMusic() {
+        if(musicStarted) return;
+        musicStarted = true;
+        setInterval(() => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+        }, 1000);
+    }
+
+    function playPopSound() {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.1);
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    function playWinSound() {
+        [400, 600, 800].forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime + (i * 0.1));
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime + (i * 0.1));
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + (i * 0.1) + 0.2);
+            osc.start(audioCtx.currentTime + (i * 0.1)); osc.stop(audioCtx.currentTime + (i * 0.1) + 0.2);
+        });
+    }
+
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.onresize = resize; resize();
+
+    let fruits = [];
+    const fruitsData = [{ emoji: '🍎', points: 2 }, { emoji: '🍊', points: 4 }, { emoji: '🍉', points: 6 }, { emoji: '🍍', points: 8 }, { emoji: '🍓', points: 10 }];
+
+    function animate() {
+        // High-Quality Radial Background
+        let grad = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 50, canvas.width/2, canvas.height/2, canvas.width);
+        grad.addColorStop(0, "#4a1c4a"); 
+        grad.addColorStop(1, "#1a0b1a");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        if (Math.random() < 0.015) { 
+            let d = fruitsData[Math.floor(Math.random() * fruitsData.length)];
+            fruits.push({ x: Math.random() * (canvas.width - 100) + 50, y: canvas.height + 50, vx: (Math.random() - 0.5) * 2, vy: -Math.random() * 8 - 8, emoji: d.emoji, points: d.points, sliced: false, explosion: false });
+        }
+
+        fruits.forEach((f, i) => {
+            f.x += f.vx; f.y += f.vy; f.vy += 0.15;
+            ctx.font = '60px Arial'; ctx.textAlign = "center";
+            ctx.shadowColor = "rgba(255,255,255,0.2)";
+            ctx.shadowBlur = 15;
+            ctx.fillText(f.explosion ? '💥' : f.emoji, f.x, f.y);
+            ctx.shadowBlur = 0;
+            if (f.y > canvas.height + 100) fruits.splice(i, 1);
+        });
+
+        if (milestoneMsg.alpha > 0) {
+            milestoneMsg.alpha -= 0.01;
+            ctx.globalAlpha = milestoneMsg.alpha;
+            let g = ctx.createLinearGradient(0, 0, canvas.width, 0);
+            g.addColorStop(0, "#ff00ff"); g.addColorStop(0.5, "#00ffff"); g.addColorStop(1, "#ffff00");
+            ctx.fillStyle = g;
+            ctx.font = 'bold 60px Arial';
+            ctx.fillText(milestoneMsg.text, canvas.width/2, canvas.height/2);
+            ctx.globalAlpha = 1.0;
+        }
+
+        for (let i = popups.length - 1; i >= 0; i--) {
+            let p = popups[i]; p.y -= 3; p.alpha -= 0.03;
+            ctx.globalAlpha = p.alpha; ctx.fillStyle = '#FFF'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+            ctx.font = 'bold 45px Arial'; ctx.strokeText('+' + p.points, p.x, p.y); ctx.fillText('+' + p.points, p.x, p.y);
+            ctx.globalAlpha = 1.0; if (p.alpha <= 0) popups.splice(i, 1);
+        }
+        requestAnimationFrame(animate);
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        playBackgroundMusic();
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        fruits.forEach((f, index) => {
+            if (!f.sliced && Math.abs(mouseX - f.x) < 60 && Math.abs(mouseY - f.y) < 60) {
+                f.sliced = true; f.explosion = true;
+                score = Number(score) + Number(f.points);
+                scoreElement.innerText = "Score: " + score;
+                playPopSound();
+                popups.push({ x: f.x, y: f.y, points: f.points, alpha: 1.0 });
+
+                if (score >= nextMilestone) {
+                    playWinSound();
+                    const messages = ["NICE!", "AWESOME!", "PERFECT!", "UNBELIEVABLE!"];
+                    milestoneMsg.text = messages[Math.floor(Math.random() * messages.length)];
+                    milestoneMsg.alpha = 2.0; 
+                    nextMilestone += 10;
+                }
+                setTimeout(() => fruits.splice(index, 1), 150);
+            }
+        });
+    });
+    animate();
+</script>
+</body>
+</html>
